@@ -271,7 +271,7 @@ for(const part of parts){
 }
 
 const shapePanel = document.createElement('section');
-shapePanel.innerHTML = '<h2>Shell dimensions</h2><div class="viz-controls" id="shell-dimensions"></div><p class="method">Ranges update with your settings. Each selectable combination was checked against the stationary frame mesh. Recheck panel seams and tyre clearance through steering and suspension travel.</p>';
+shapePanel.innerHTML = '<h2>Shell dimensions</h2><div class="viz-controls" id="shell-dimensions"></div><p class="method">Ranges update with your settings. Each selectable combination was checked against the stationary frame mesh. The minimum tyre gap adjusts with fender width for Â±35Â° front steering and 0â€“70 mm rise, with 2 mm of modeled clearance. Recheck panel seams after resizing.</p>';
 root.querySelector('aside').prepend(shapePanel);
 const allBody = meshes.filter(mesh => mesh.userData.group === 'shell' && !mesh.userData.name.includes('fender'));
 const shellBox = new THREE.Box3();
@@ -291,8 +291,16 @@ const dimensions = Object.fromEntries(definitions.map(([key,,value])=>[key,value
 const dimensionControls = shapePanel.querySelector('#shell-dimensions');
 const controlsByKey = new Map();
 let resized = false;
+// Minimum nominal gap for a 2 mm modeled tyre-to-fender margin
+// across the full +/-35 degree steering sweep and 0-70 mm rise.
+const minimumTyreGap = {"120":85,"125":85,"130":85,"135":85,"140":80,"145":80,"150":80,"155":80,"160":80,"165":75,"170":75,"175":75,"180":75,"185":75,"190":75,"195":75,"200":75,"205":75,"210":75,"215":75,"220":70,"225":70,"230":70,"235":70,"240":70,"245":70,"250":70};
+function sliderCandidate(key,value){
+ const candidate={...dimensions,[key]:value};
+ if(key==='fenderWidth') candidate.clearance=Math.max(candidate.clearance,minimumTyreGap[value]);
+ return candidate;
+}
 function frameFits(candidate, isFender){
- if(isFender) return frameFit.fender[candidate.fenderWidth]?.some(([gap])=>gap===candidate.clearance) ?? false;
+ if(isFender) return candidate.clearance >= minimumTyreGap[candidate.fenderWidth] && (frameFit.fender[candidate.fenderWidth]?.some(([gap])=>gap===candidate.clearance) ?? false);
  return frameFit.body[candidate.bodyWidth]?.some(([length,height])=>length===candidate.bodyLength && height===candidate.bodyHeight) ?? false;
 }
 function refreshDimensionControls(){
@@ -301,8 +309,8 @@ function refreshDimensionControls(){
   const isFender=key==='fenderWidth'||key==='clearance';
   const value=dimensions[key];
   let low=value, high=value;
-  while(frameFits({...dimensions,[key]:low-step},isFender)) low-=step;
-  while(frameFits({...dimensions,[key]:high+step},isFender)) high+=step;
+  while(frameFits(sliderCandidate(key,low-step),isFender)) low-=step;
+  while(frameFits(sliderCandidate(key,high+step),isFender)) high+=step;
   input.min=low;input.max=high;input.step=step;input.value=value;
   input.disabled=low===high;
   readout.textContent=value+' mm';
@@ -322,9 +330,9 @@ for(const [key,title] of definitions){
  controlsByKey.set(key,{input,readout,limits});
  input.addEventListener('input',()=>{
   const value=Number(input.value);
-  const candidate={...dimensions,[key]:value};
+  const candidate=sliderCandidate(key,value);
   if(frameFits(candidate,key==='fenderWidth'||key==='clearance')){
-   dimensions[key]=value;reshapeShell();
+   Object.assign(dimensions,candidate);reshapeShell();
   }
   refreshDimensionControls();
  });
