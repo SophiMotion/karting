@@ -393,7 +393,7 @@ function frameFits(candidate, isFender){
  if(maxSetback(candidate)==null) return false;
  return frameFit.body[candidate.bodyWidth]?.some(([length,height])=>length===candidate.bodyLength && height===candidate.bodyHeight) ?? false;
 }
-let previousSetup=null;
+
 function refreshDimensionControls(){
  for(const [key,,,step] of definitions){
   const {input,readout,limits}=controlsByKey.get(key);
@@ -403,7 +403,7 @@ function refreshDimensionControls(){
   while(frameFits(sliderCandidate(key,low-step),isFender)) low-=step;
   while(frameFits(sliderCandidate(key,high+step),isFender)) high+=step;
   input.min=low;input.max=high;input.step=step;input.value=value;
-  input.disabled=!!previousSetup||low===high;
+  input.disabled=low===high;
   readout.textContent=value+' mm';
   input.setAttribute('aria-valuetext',value+' millimetres');
   limits.textContent=low===high?'Only checked setting':low+'–'+high+' mm';
@@ -432,52 +432,34 @@ refreshDimensionControls();
 const resetShape=document.createElement('button');
 resetShape.type='button';resetShape.textContent='Reset shell dimensions';
 resetShape.addEventListener('click',()=>{
- if(previousSetup) toggleLongCockpit();
+
  for(const [key,,value] of definitions) dimensions[key]=value;
  refreshDimensionControls();reshapeShell();
 });
 dimensionControls.append(resetShape);
 const seating=document.createElement('section');
-seating.innerHTML='<h2>Seat position</h2><div class="viz-controls"><label>Seat setback <span id="seat-value">0 mm</span><input type="range" id="seat-offset" min="0" value="0" step="5" aria-label="Seat setback in millimetres"></label><small id="setback-limit"></small><button type="button" id="long-cockpit" aria-pressed="false">Preview 100 mm setback</button><small id="reach-note"></small><button type="button" id="inspect-legs">Inspect legroom</button></div><p class="method">Shell length and height limit setback. Feet stay on the cockpit side of the front suspension. Seat, shocks and foot position are estimates.</p>';
+seating.innerHTML='<h2>Seat position</h2><div class="viz-controls"><label>Seat setback <span id="seat-value">0 mm</span><input type="range" id="seat-offset" min="0" max="100" value="0" step="5" aria-label="Seat setback in millimetres"></label><small id="setback-limit"></small><small id="reach-note"></small><button type="button" id="inspect-legs">Inspect legroom</button></div><p class="method">The rear cockpit opening extends automatically as needed. Overall shell length stays fixed. Seat, shocks and foot position are estimates.</p>';
 shapePanel.after(seating);
 const seatOffset=seating.querySelector('#seat-offset');
-const conceptButton=seating.querySelector('#long-cockpit');
-function toggleLongCockpit(){
- const entering=!previousSetup;
- if(entering){
-  previousSetup={dimensions:{...dimensions},offset:seatOffset.value,view:viewMenu.value};
-  for(const [key,,value] of definitions) dimensions[key]=value;
-  seatOffset.max=100;
-  seatOffset.value=100;
-  viewMenu.value='legroom';
- }else{
-  Object.assign(dimensions,previousSetup.dimensions);
-  seatOffset.value=previousSetup.offset;
-  viewMenu.value=previousSetup.view;
-  previousSetup=null;
- }
- conceptButton.textContent=entering?'Restore previous setup':'Preview 100 mm setback';
- conceptButton.setAttribute('aria-pressed',String(entering));
- refreshDimensionControls();
- reshapeShell();
- view();
+function cockpitExtension(setback,limit){
+ // Scale the extra setback to match the 80 mm opening change at 100 mm on the standard shell.
+ return Math.round(Math.max(0,setback-limit)*8/7);
 }
-conceptButton.addEventListener('click',toggleLongCockpit);
 function syncSeat(){
- const limit=previousSetup?100:maxSetback(dimensions);
- seatOffset.max=limit;
- seatOffset.disabled=limit===0;
- seating.querySelector('#setback-limit').textContent=previousSetup
-  ? 'Concept: standard shell dimensions with the rear cockpit edge moved back 80 mm.'
-  : 'Maximum setback for this shell is '+limit+' mm.';
+ const limit=maxSetback(dimensions);
+ const extension=cockpitExtension(Number(seatOffset.value),limit);
+ seating.querySelector('#setback-limit').textContent=extension
+  ? 'Rear cockpit extended by '+extension+' mm (concept).'
+  : 'Rear cockpit extension starts above '+limit+' mm setback.';
  const mm=Number(seatOffset.value);
  seating.querySelector('#seat-value').textContent=mm+' mm';
  const shortfall=Math.round(driverArm(1,mm).shortfall);
  seating.querySelector('#reach-note').textContent=shortfall
   ? 'Reference hands fall '+shortfall+' mm short of the grip centres.' : '';
  positionDriver(mm);
+ return extension;
 }
-seatOffset.addEventListener('input',syncSeat);
+seatOffset.addEventListener('input',reshapeShell);
 syncSeat();
 seating.querySelector('#inspect-legs').addEventListener('click',()=>{
  viewMenu.value='legroom';
@@ -492,8 +474,8 @@ const editableShell = meshes.filter(mesh=>mesh.userData.group==='shell').map(mes
  return {mesh,pivot,original:mesh.geometry.attributes.position.array.slice()};
 });
 function reshapeShell(){
- syncSeat();
- resized=!!previousSetup||definitions.some(([key, , base])=>dimensions[key]!==base);
+ const extra=syncSeat();
+ resized=extra>0||definitions.some(([key, , base])=>dimensions[key]!==base);
  const [sx,sy,sz]=['bodyWidth','bodyLength','bodyHeight'].map((key,i)=>dimensions[key]/definitions[i+2][2]);
  for(const {mesh,pivot,original} of editableShell){
   const geometry=mesh.geometry;
@@ -507,7 +489,7 @@ function reshapeShell(){
     positions.setXYZ(i,px+(x-px)*dimensions.fenderWidth/185,py+(y-py)*ratio,pz+(z-pz)*ratio);
    }else{
     // Blend the cockpit extension back to zero before the fenders and tail.
-    const extension=previousSetup?80*Math.max(0,Math.min(1,(y-40)/220,(590-y)/220,(260-Math.abs(x))/45)):0;
+    const extension=extra*Math.max(0,Math.min(1,(y-40)/220,(590-y)/220,(260-Math.abs(x))/45));
     positions.setXYZ(i,shellCentre.x+(x-shellCentre.x)*sx,shellCentre.y+(y-shellCentre.y)*sy+extension,shellBox.min.z+(z-shellBox.min.z)*sz);
    }
   }
