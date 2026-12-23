@@ -448,9 +448,10 @@ const editableShell = meshes.filter(mesh=>mesh.userData.group==='shell').map(mes
  const pivot=wheelPivots[mesh.userData.name.split('_fender')[0]];
  return {mesh,pivot,original:mesh.geometry.attributes.position.array.slice()};
 });
-// Blend raised panels smoothly into the lower steering opening.
+// Keep the entire hood at the steering opening's scale. Apply the remaining
+// height progressively along the cockpit sides, reaching full height at the rear.
 function bodyZ(y,z,height){
- const blend=Math.max(0,Math.min(1,(Math.abs(y+400)-130)/225));
+ const blend=Math.max(0,Math.min(1,(y+300)/550));
  const scale=(Math.min(height,410)+Math.max(0,height-410)*blend*blend*(3-2*blend))/395;
  return shellBox.min.z+(z-shellBox.min.z)*scale;
 }
