@@ -392,7 +392,7 @@ shapePanel.innerHTML=`<h2>Shell dimensions</h2>
 <div id="profiles" class="viz-controls"></div>
 <button type="button" id="reset-contours">Reset to original V2</button>
 <small>Length × width × height (mm)</small><div>Body · <output id="body-size"></output></div><div>Overall · <output id="v2-size"></output></div>
-</div><p class="method">Dimensions are rounded to whole millimetres. Body dimensions exclude fenders. Fender width and radial gap refer to the free front arch, with the same adjustments on the rear arches. Changes taper to zero at mounts and bolted seams. See measured tyre gaps below the model.</p>
+</div><p class="method">The radial slider opens the outer arches and trims up to 4 mm from the tyre-facing edge of the front fenders. The bolt holes, mounting faces and body openings stay fixed.</p>
 <p class="method">Preview only. Body contours change local wall thickness. The STEP file stays unchanged.</p>`;
 root.querySelector('aside').prepend(shapePanel);
 const definitions=[
@@ -430,8 +430,15 @@ function reshapeV2(base,out,part,d){
   for(let k=0;k<base.length;k+=3){
    const x=base[k],y=base[k+1]-cy,z=base[k+2]-cz;
    const free=blend((Math.abs(y)-22)/145)*blend((Math.abs(x)-340)/(lip-345));
-   if(!free)continue;
-   const dr=(d.clearance-115)*free/Math.hypot(y,z);
+   // Relieve the exposed tyre-side edge only. Stop before the mounting
+   // face, counterbores, split and lower end of the flange.
+   const relief=front ? blend((Math.abs(x)-308)/12)*
+     blend((Math.abs(y)-30)/60)*blend((221-Math.abs(y))/21)*
+     blend((273-Math.hypot(y,z))/6) : 0;
+   if(!free&&!relief)continue;
+   const gapChange=d.clearance-115;
+   const edgeTrim=4*gapChange/45;
+   const dr=(gapChange*free+edgeTrim*relief)/Math.hypot(y,z);
    out[k]+=Math.sign(x)*(d.fenderWidth-185)*free;
    out[k+1]+=y*dr;
    out[k+2]+=z*dr;
@@ -481,6 +488,9 @@ for(const [key,title,min,max] of definitions){
  });
  shapePanel.querySelector('#profiles').append(row);
 }
+const sweepReadout=document.createElement('output');
+sweepReadout.style.cssText='font-size:13px;font-weight:600;font-variant-numeric:tabular-nums';
+shapePanel.querySelector('#profiles').append(sweepReadout);
 shapePanel.querySelector('#reset-contours').addEventListener('click',()=>{
  for(const input of profileInputs.values()){
   input.value=input.min;
@@ -518,7 +528,7 @@ gapPanel.innerHTML=`<header><strong>Minimum tyre clearance</strong><small id="me
 <thead><tr><th>Surface</th><th>Current position</th><th>Sweep minimum</th></tr></thead>
 <tbody><tr><th>Body</th><td id="body-now">…</td><td id="body-sweep">…</td></tr>
 <tr><th>Fenders</th><td id="fender-now">…</td><td id="fender-sweep">…</td></tr></tbody></table>
-<p>A fixed mounting area can set the minimum even when the outer arch moves. All four tyres, assembled model. Body includes bumpers. Sweep checks −35° to +35° in 1° steps with 0–70 mm rise. Physical travel is estimated.</p>`;
+<p>At rest, the fixed top seam can limit the gap. Sweep checks all four tyres from −35° to +35° in 1° steps with 0–70 mm rise. Body includes bumpers. Physical travel is estimated.</p>`;
 root.querySelector('#mario-canvas').after(gapPanel);
 const tyreData=[30,45,16,17].map((number,i)=>{
  const m=meshes.find(mesh=>mesh.userData.name==='Frame component '+number);
@@ -637,6 +647,7 @@ for(const cell of gapPanel.querySelectorAll('td')){
 
 function renderGaps(data){
  if(data.id!==gapVersion)return;
+ if(data.sweep)sweepReadout.textContent='Fender sweep minimum · '+data.mins[1].toFixed(1)+' mm';
  const column=data.sweep?'sweep':'now';
  ['body','fender'].forEach((key,i)=>{
   const cell=gapPanel.querySelector('#'+key+'-'+column);
@@ -673,6 +684,7 @@ function showClearances(angle,rise){
  pendingPose=pose;
  lastPose=pose.join();
  if(clearanceDirty){
+  sweepReadout.textContent='Fender sweep minimum · Measuring…';
   clearanceDirty=false;
   gapVersion++;
   measuring=true;
