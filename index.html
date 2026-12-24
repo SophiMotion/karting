@@ -227,6 +227,22 @@ root.querySelector('#mario-opacity').value = 1;
 }
 </script><script src="./viewer/three.min.js"></script>
 <script src="./viewer/OrbitControls.js"></script>
+<script src="./viewer/clearance.js?v=1"></script>
+<style>
+#tyre-gaps{border-top:1px solid var(--line);padding:12px 16px;font-size:13px}
+#tyre-gaps header{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin:0 0 6px}
+#tyre-gaps strong{font-size:15px}
+#tyre-gaps small,#tyre-gaps p{color:var(--quiet);font-size:12px;margin:0}
+#tyre-gaps table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+#tyre-gaps td,#tyre-gaps th{text-align:right;padding:5px 0;border-top:1px solid var(--line)}
+#tyre-gaps th:first-child{text-align:left}
+#tyre-gaps thead th{color:var(--quiet);font-weight:500;font-size:12px;border:0}
+#tyre-gaps td{font-weight:600}
+#tyre-gaps td small{display:inline-block;min-width:66px;font-weight:400;margin-left:7px}
+#tyre-gaps td.hit{color:#dc493b}
+#tyre-gaps p{margin-top:6px;line-height:1.4}
+@media(max-width:600px){#tyre-gaps td small{display:block}#tyre-gaps{padding:10px 12px}}
+</style>
 <script>
 (async function(){
 const root=document.getElementById('mario-inspector');
@@ -520,7 +536,86 @@ function bodyLift(y,z,rise){
  const t=Math.max(0,Math.min(1,(z-sill)/(250+20*rear-sill)));
  return rise*t*t*(3-2*t);
 }
+const gapPanel=document.createElement('div');
+gapPanel.id='tyre-gaps';
+gapPanel.innerHTML=`<header><strong>Minimum tyre clearance</strong><small id="measured-pose"></small></header>
+<table aria-label="Minimum distances from all four tyres">
+<thead><tr><th>Surface</th><th>Current position</th><th>Sweep minimum</th></tr></thead>
+<tbody><tr><th>Body</th><td id="body-now">…</td><td id="body-sweep">…</td></tr>
+<tr><th>Fenders</th><td id="fender-now">…</td><td id="fender-sweep">…</td></tr></tbody></table>
+<p>All four tyres, assembled model. Body includes bumpers. Sweep checks −35° to +35° in 1° steps with 0–70 mm rise. Physical travel is estimated.</p>`;
+root.querySelector('#mario-canvas').after(gapPanel);
+const tyreData=[30,45,16,17].map((number,i)=>{
+ const m=meshes.find(mesh=>mesh.userData.name==='Frame component '+number);
+ return {v:m.geometry.attributes.position.array,f:m.geometry.index.array,pivot:[-320,320,0,0][i]};
+});
+let clearanceDirty=true, gapVersion=0, gapTimer, pendingPose, measuring=false, lastPose='';
+let sendMeasurement;
+function renderGaps(data){
+ if(data.id!==gapVersion)return;
+ const column=data.sweep?'sweep':'now';
+ ['body','fender'].forEach((key,i)=>{
+  const cell=gapPanel.querySelector('#'+key+'-'+column);
+  const mm=data.mins[i];
+  cell.classList.toggle('hit',mm<0.05);
+  cell.textContent=mm<0.05?'Contact':mm.toFixed(1)+' mm';
+  const wheel=document.createElement('small');
+  wheel.textContent=['Front L','Front R','Rear L','Rear R'][data.indices[i]];
+  cell.append(wheel);
+ });
+ if(!data.sweep){
+  gapPanel.querySelector('#measured-pose').textContent=data.pose[0]+'° steering · '+data.pose[1]+' mm rise';
+  measuring=false;
+  if(pendingPose) requestGaps();
+ }
+}
+function requestGaps(rebuild=false){
+ const data={id:gapVersion,pose:pendingPose};
+ pendingPose=null;
+ measuring=true;
+ if(rebuild){
+  data.groups=[false,true].map(fender=>editableShell.filter(item=>!!item.pivot===fender)
+    .map(({mesh})=>({v:mesh.geometry.attributes.position.array,f:mesh.geometry.index.array})));
+  data.wheels=tyreData;
+ }
+ sendMeasurement(data);
+}
+function showClearances(angle,rise){
+ const pose=[angle,rise];
+ if(!clearanceDirty && lastPose===pose.join())return;
+ pendingPose=pose;
+ lastPose=pose.join();
+ if(clearanceDirty){
+  clearanceDirty=false;
+  gapVersion++;
+  measuring=true;
+  clearTimeout(gapTimer);
+  gapPanel.querySelectorAll('td').forEach(cell=>{cell.textContent='…';cell.classList.remove('hit')});
+  gapPanel.querySelector('#measured-pose').textContent='Measuring…';
+  gapTimer=setTimeout(()=>requestGaps(true),100);
+ }else if(!measuring) requestGaps();
+}
+function useLocalMeasurements(){
+ const run=clearanceEngine(THREE,renderGaps);
+ sendMeasurement=data=>setTimeout(()=>run(data),0);
+}
+if(location.protocol==='file:' || !window.Worker) useLocalMeasurements();
+else {
+ try {
+  const worker=new Worker('./viewer/clearance.js?v=1');
+  worker.onmessage=event=>renderGaps(event.data);
+  worker.onerror=()=>{
+   worker.terminate();
+   useLocalMeasurements();
+   clearanceDirty=true;
+   showClearances(...lastPose.split(',').map(Number));
+  };
+  sendMeasurement=data=>worker.postMessage(data);
+ } catch { useLocalMeasurements(); }
+}
+
 function reshapeShell(){
+ clearanceDirty=true;
  updateArchNote();
  const extra=syncSeat();
  resized=extra>0||definitions.some(([key, , base])=>dimensions[key]!==base);
@@ -660,8 +755,8 @@ function update(){
  }
  }
 root.querySelector('#steer-value').textContent=(inspect?turn:0)+'°';root.querySelector('#rise-value').textContent=(inspect?lift:0)+' mm';
- const check='Model check: no tyre contact with the body or fenders through ±35° steering and 0–70 mm rise. Physical travel is estimated.';
- root.querySelector('#motion-status').textContent=inspect?('Displayed wheels: '+turn+'° steering, '+lift+' mm rise. '+check):'Displayed wheels: straight ahead, no rise.';
+ showClearances(inspect?turn:0,inspect?lift:0);
+ root.querySelector('#motion-status').textContent=inspect?('Displayed wheels: '+turn+'° steering, '+lift+' mm rise.'):'Displayed wheels: straight ahead, no rise.';
  draw();
 }
 root.querySelectorAll('input').forEach(el=>el.addEventListener('input',update));root.querySelector('#mario-view').addEventListener('change',view);
