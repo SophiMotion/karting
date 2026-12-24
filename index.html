@@ -227,8 +227,29 @@ root.querySelector('#mario-opacity').value = 1;
 }
 </script><script src="./viewer/three.min.js"></script>
 <script src="./viewer/OrbitControls.js"></script>
-<script src="./viewer/clearance.js?v=1"></script>
+<script src="./viewer/clearance.js?v=2"></script>
 <style>
+#profiles label small{grid-column:1/-1;font-size:12px;color:var(--quiet)}
+#profiles label span,#tyre-gaps .gap-link{font-variant-numeric:tabular-nums}
+#profiles label span{font-weight:600}
+#mario-canvas{position:relative;overflow:hidden}
+#gap-probe{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+#gap-probe svg{position:absolute;inset:0}
+#gap-probe b,.probe-title{position:absolute;background:#15233bee;color:white;border-radius:8px;padding:7px 11px}
+#gap-probe b{transform:translate(-50%,-50%);font-size:14px;white-space:nowrap}
+.probe-title{top:12px;left:12px;font-size:13px;max-width:calc(100% - 132px)}
+.probe-title span{display:block;font-size:12px;color:#d8e4fa}
+#leave-probe{position:absolute;pointer-events:auto;right:12px;top:12px;background:#fff;color:#153258;font-weight:bold;font-size:13px}
+#tyre-gaps .gap-link{border:1px solid transparent;background:transparent;color:var(--blue);padding:4px 8px;font-size:14px;font-weight:600}
+#tyre-gaps .gap-link span{text-decoration:underline;text-underline-offset:3px}
+#tyre-gaps .gap-link:hover,#tyre-gaps .gap-link[aria-pressed=true]{border-color:var(--blue)}
+#tyre-gaps td.hit .gap-link{color:#df583b}
+#tyre-gaps td small{font-size:12px;min-width:50px;margin-left:8px}
+#tyre-gaps .probe-hint{margin:3px 0 6px}
+#tyre-gaps .probe-hint i{display:inline-block;width:9px;height:9px;border-radius:50%;background:#00b7db;margin:0 3px}
+#tyre-gaps .probe-hint i+i{background:#ff9a2f}
+@media(max-width:600px){#tyre-gaps .gap-link{font-size:13px;padding:3px 5px}#tyre-gaps td small{margin:0}}
+
 #tyre-gaps{border-top:1px solid var(--line);padding:12px 16px;font-size:13px}
 #tyre-gaps header{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin:0 0 6px}
 #tyre-gaps strong{font-size:15px}
@@ -255,6 +276,7 @@ const parts=JSON.parse(unpacked);
 const scene=new THREE.Scene();
 const camera=new THREE.PerspectiveCamera(38,1,1,15000);camera.up.set(0,0,1);
 const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
+renderer.localClippingEnabled=true;
 renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.outputEncoding=THREE.sRGBEncoding;
 viewport.appendChild(renderer.domElement);
 const controls=new THREE.OrbitControls(camera,renderer.domElement);controls.target.set(0,-470,60);controls.enableDamping=false;
@@ -370,13 +392,13 @@ shapePanel.innerHTML=`<h2>Shell dimensions</h2>
 <div id="profiles" class="viz-controls"></div>
 <button type="button" id="reset-contours">Reset to original V2</button>
 <small>Length × width × height (mm)</small><div>Body · <output id="body-size"></output></div><div>Overall · <output id="v2-size"></output></div>
-</div><p class="method">Body dimensions exclude fenders. Fender width and radial gap refer to the free front arch, with the same adjustments on the rear arches. Changes taper to zero at mounts and bolted seams. See measured tyre gaps below the model.</p>
+</div><p class="method">Dimensions are rounded to whole millimetres. Body dimensions exclude fenders. Fender width and radial gap refer to the free front arch, with the same adjustments on the rear arches. Changes taper to zero at mounts and bolted seams. See measured tyre gaps below the model.</p>
 <p class="method">Preview only. Body contours change local wall thickness. The STEP file stays unchanged.</p>`;
 root.querySelector('aside').prepend(shapePanel);
 const definitions=[
- ['bodyWidth','Body width',625.3,715],
+ ['bodyWidth','Body width',625,715],
  ['bodyLength','Body length',1475,1535],
- ['bodyHeight','Body height',395.1,435],
+ ['bodyHeight','Body height',395,435],
  ['fenderWidth','Fender width',185,250],
  ['clearance','Nominal radial tyre gap',115,160]
 ];
@@ -388,10 +410,10 @@ function measureEnvelope(){
  const box=new THREE.Box3();
  for(const m of shellMeshes)if(!m.userData.name.includes('fender'))box.union(m.geometry.boundingBox);
  const body=box.getSize(new THREE.Vector3());
- shapePanel.querySelector('#body-size').textContent=[body.y,body.x,body.z].map(n=>n.toFixed(1)).join(' × ');
+ shapePanel.querySelector('#body-size').textContent=[body.y,body.x,body.z].map(Math.round).join(' × ');
  for(const m of shellMeshes)box.union(m.geometry.boundingBox);
  const size=box.getSize(new THREE.Vector3());
- shapePanel.querySelector('#v2-size').textContent=[size.y,size.x,size.z].map(n=>n.toFixed(1)).join(' × ');
+ shapePanel.querySelector('#v2-size').textContent=[size.y,size.x,size.z].map(Math.round).join(' × ');
 }
 function blend(u){
  u=Math.max(0,Math.min(1,u));
@@ -444,13 +466,13 @@ function applyDimensions(){
   g.boundingBox.getSize(mesh.userData.size);
  }
  measureEnvelope();
- if(selected)detail.textContent=selected.userData.name+' · '+selected.userData.size.toArray().map(n=>n.toFixed(1)).join(' × ')+' mm';
+ if(selected)detail.textContent=selected.userData.name+' · '+selected.userData.size.toArray().map(Math.round).join(' × ')+' mm';
  clearanceDirty=true;
  update();
 }
 for(const [key,title,min,max] of definitions){
  const row=document.createElement('label');
- row.innerHTML=title+'<span>'+min+' mm</span><input type="range" min="'+min+'" max="'+max+'" step="'+(Number.isInteger(min)?1:0.1)+'" value="'+min+'" data-dimension="'+key+'">';
+ row.innerHTML=title+'<span>'+min+' mm</span><input type="range" min="'+min+'" max="'+max+'" step="5" value="'+min+'" data-dimension="'+key+'"><small>'+min+'–'+max+' mm</small>';
  const input=row.querySelector('input');
  profileInputs.set(key,input);
  input.addEventListener('input',()=>{
@@ -492,11 +514,11 @@ seating.querySelector('#inspect-legs').addEventListener('click',()=>{
 const gapPanel=document.createElement('div');
 gapPanel.id='tyre-gaps';
 gapPanel.innerHTML=`<header><strong>Minimum tyre clearance</strong><small id="measured-pose"></small></header>
-<table aria-label="Minimum distances from all four tyres">
+<p class="probe-hint">Select a reading to locate the <i></i> tyre and <i></i> panel points.</p><table aria-label="Minimum distances from all four tyres">
 <thead><tr><th>Surface</th><th>Current position</th><th>Sweep minimum</th></tr></thead>
 <tbody><tr><th>Body</th><td id="body-now">…</td><td id="body-sweep">…</td></tr>
 <tr><th>Fenders</th><td id="fender-now">…</td><td id="fender-sweep">…</td></tr></tbody></table>
-<p>All four tyres, assembled model. Body includes bumpers. Sweep checks −35° to +35° in 1° steps with 0–70 mm rise. Physical travel is estimated.</p>`;
+<p>A fixed mounting area can set the minimum even when the outer arch moves. All four tyres, assembled model. Body includes bumpers. Sweep checks −35° to +35° in 1° steps with 0–70 mm rise. Physical travel is estimated.</p>`;
 root.querySelector('#mario-canvas').after(gapPanel);
 const tyreData=[30,45,16,17].map((number,i)=>{
  const m=meshes.find(mesh=>mesh.userData.name==='Frame component '+number);
@@ -504,6 +526,115 @@ const tyreData=[30,45,16,17].map((number,i)=>{
 });
 let clearanceDirty=true, gapVersion=0, gapTimer, pendingPose, measuring=false, lastPose='';
 let sendMeasurement;
+const probe=document.createElement('div');
+probe.id='gap-probe';
+probe.hidden=true;
+probe.innerHTML=`<div class="probe-title"><strong></strong><span></span></div>
+<button type="button" id="leave-probe">Back to kart</button>
+<svg width="100%" height="100%" aria-hidden="true">
+<line stroke="#192335" stroke-width="6"/><line stroke="white" stroke-width="2"/>
+<circle r="6" stroke="white" stroke-width="2.5" fill="#00b7db"/>
+<circle r="6" stroke="white" stroke-width="2.5" fill="#ff9a2f"/>
+</svg><b></b>`;
+viewport.append(probe);
+const results=new Map();
+let inspected='', savedView=null, marked=null;
+function leaveProbe(restore=false){
+ if(!savedView)return;
+ const old=savedView;
+ savedView=null;marked=null;inspected='';
+ probe.hidden=true;
+ camera.position.copy(old.camera);controls.target.copy(old.target);
+ if(restore===true){motionToggle.checked=old.enabled;steering.value=old.angle;rise.value=old.lift;for(const el of [steering,rise])el.dispatchEvent(new Event("input"));if(old.playing)startWheelAnimation();}
+ controls.update();
+ gapPanel.querySelectorAll('.gap-link').forEach(b=>b.setAttribute('aria-pressed','false'));
+ draw();
+}
+probe.querySelector('button').onclick=()=>leaveProbe(true);
+function focusGap(key){
+ const entry=results.get(key);
+ if(!entry)return;
+ const {hit,index,mm}=entry;
+ if(!savedView)return;
+ marked=entry;
+ const start=new THREE.Vector3().fromArray(hit.wheel);
+ const end=new THREE.Vector3().fromArray(hit.panel);
+ const direction=new THREE.Vector3(index%2?1:-1,index<2?-0.65:0.65,0.08);
+ const normal=end.clone().sub(start).normalize();
+ direction.addScaledVector(normal,-direction.dot(normal));
+ if(direction.lengthSq()<0.05)direction.crossVectors(normal,new THREE.Vector3(0,0,1));
+ controls.target.copy(start).lerp(end,0.5);
+ camera.position.copy(controls.target).addScaledVector(direction.normalize(),Math.max(430,mm*4.5));
+ probe.hidden=false;
+ probe.querySelector('strong').textContent=hit.name+' · '+(key.endsWith('sweep')?'Sweep minimum':'Current position');
+ probe.querySelector('span').textContent=hit.angle+'° steering · '+Number(hit.rise.toFixed(1))+' mm rise · Cutaway';
+ probe.querySelector('b').textContent=mm.toFixed(1)+' mm';
+ gapPanel.querySelectorAll('.gap-link').forEach(b=>b.setAttribute('aria-pressed',String(b.parentElement.id===key)));
+ controls.update();draw();
+}
+function inspectGap(key){
+ if(inspected===key)return leaveProbe(true);
+ const entry=results.get(key);
+ if(!entry)return;
+ const previous=savedView||{camera:camera.position.clone(),target:controls.target.clone(),enabled:motionToggle.checked,angle:steering.value,lift:rise.value,playing:animationId!==null};
+ stopWheelAnimation();
+ const {hit}=entry;
+ motionToggle.checked=true;
+ steering.value=hit.angle;
+ rise.value=Math.round(hit.rise);
+ for(const el of [steering,rise])el.dispatchEvent(new Event('input'));
+ savedView=previous;inspected=key;
+ focusGap(key);
+}
+function drawProbe(){
+ const {hit,index}=marked;
+ const saved=[],driverVisible=adult.visible;
+ const direction=camera.position.clone().sub(controls.target).normalize();
+ const depth=Math.max(...[hit.wheel,hit.panel].map(p=>direction.dot(new THREE.Vector3().fromArray(p))));
+ const slice=[new THREE.Plane(direction.negate(),depth+1.5)];
+ adult.visible=false;
+ const tyre='Frame component '+[30,45,16,17][index];
+ for(const m of meshes){
+  const mat=m.material;
+  saved.push([m,m.visible,m.position.clone(),mat.opacity,mat.transparent,mat.depthWrite]);
+  const wheel=m.userData.name===tyre, panel=m.userData.name===hit.name;
+  mat.clippingPlanes=slice;
+  m.visible=wheel||panel||m.userData.group==='shell';
+  if(wheel)m.position.z=hit.rise;
+  if(!wheel&&m.visible){
+   m.position.set(0,0,0);
+   mat.opacity=panel ? .95 : .055;mat.transparent=true;mat.depthWrite=false;
+  }
+ }
+ renderer.render(scene,camera);
+ adult.visible=driverVisible;
+ for(const [m,visible,pos,opacity,transparent,depthWrite] of saved){
+  m.visible=visible;m.position.copy(pos);m.material.clippingPlanes=null;
+  Object.assign(m.material,{opacity,transparent,depthWrite});
+ }
+ const w=viewport.clientWidth,h=viewport.clientHeight;
+ const points=[hit.wheel,hit.panel].map(p=>new THREE.Vector3().fromArray(p).project(camera));
+ const x=points.map(p=>(1+p.x)*w/2),y=points.map(p=>(1-p.y)*h/2);
+ const hidden=points.some(p=>Math.abs(p.z)>1);
+ probe.querySelector('svg').style.visibility=hidden?'hidden':'visible';
+ probe.querySelectorAll('line').forEach(el=>{
+  for(let j=0;j<2;j++){el.setAttribute('x'+(j+1),x[j]);el.setAttribute('y'+(j+1),y[j]);}
+ });
+ probe.querySelectorAll('circle').forEach((el,j)=>{el.setAttribute('cx',x[j]);el.setAttribute('cy',y[j])});
+ const label=probe.querySelector('b');
+ label.hidden=hidden;
+ const vertical=Math.abs(y[0]-y[1])>Math.abs(x[0]-x[1]);
+ label.style.left=((x[0]+x[1])/2+(vertical?62:0))+'px';
+ label.style.top=((y[0]+y[1])/2-(vertical?0:33))+'px';
+}
+for(const cell of gapPanel.querySelectorAll('td')){
+ const button=document.createElement('button');
+ button.type='button';button.className='gap-link';button.disabled=true;
+ button.innerHTML='<span>…</span><small></small>';
+ button.onclick=()=>inspectGap(cell.id);
+ cell.replaceChildren(button);
+}
+
 function renderGaps(data){
  if(data.id!==gapVersion)return;
  const column=data.sweep?'sweep':'now';
@@ -511,10 +642,13 @@ function renderGaps(data){
   const cell=gapPanel.querySelector('#'+key+'-'+column);
   const mm=data.mins[i];
   cell.classList.toggle('hit',mm<0.05);
-  cell.textContent=mm<0.05?'Contact':mm.toFixed(1)+' mm';
-  const wheel=document.createElement('small');
-  wheel.textContent=['Front R','Front L','Rear R','Rear L'][data.indices[i]];
-  cell.append(wheel);
+  const button=cell.querySelector('button');
+  button.disabled=false;
+  button.querySelector('span').textContent=mm<0.05?'Contact':mm.toFixed(1)+' mm';
+  button.querySelector('small').textContent=['Front R','Front L','Rear R','Rear L'][data.indices[i]];
+  button.setAttribute('aria-label','Locate '+key+' '+column+' gap, '+mm.toFixed(1)+' mm');
+  results.set(cell.id,{hit:data.hits[i],index:data.indices[i],mm});
+  if(inspected===cell.id && !marked)focusGap(cell.id);
  });
  if(!data.sweep){
   gapPanel.querySelector('#measured-pose').textContent=data.pose[0]+'° steering · '+data.pose[1]+' mm rise';
@@ -528,7 +662,7 @@ function requestGaps(rebuild=false){
  measuring=true;
  if(rebuild){
   data.groups=[false,true].map(fender=>shellMeshes.filter(mesh=>mesh.userData.name.includes('fender')===fender)
-    .map(mesh=>({v:mesh.geometry.attributes.position.array,f:mesh.geometry.index.array})));
+    .map(mesh=>({name:mesh.userData.name,v:mesh.geometry.attributes.position.array,f:mesh.geometry.index.array})));
   data.wheels=tyreData;
  }
  sendMeasurement(data);
@@ -543,7 +677,14 @@ function showClearances(angle,rise){
   gapVersion++;
   measuring=true;
   clearTimeout(gapTimer);
-  gapPanel.querySelectorAll('td').forEach(cell=>{cell.textContent='…';cell.classList.remove('hit')});
+  results.clear();
+  marked=null;probe.hidden=true;
+  gapPanel.querySelectorAll('td').forEach(cell=>{
+   cell.querySelector('button').disabled=true;
+   cell.querySelector('span').textContent='…';
+   cell.querySelector('small').textContent='';
+   cell.classList.remove('hit');
+  });
   gapPanel.querySelector('#measured-pose').textContent='Measuring…';
   gapTimer=setTimeout(()=>requestGaps(true),280);
  }else if(!measuring) requestGaps();
@@ -555,7 +696,7 @@ function useLocalMeasurements(){
 if(location.protocol==='file:' || !window.Worker) useLocalMeasurements();
 else {
  try {
-  const worker=new Worker('./viewer/clearance.js?v=1');
+  const worker=new Worker('./viewer/clearance.js?v=2');
   worker.onmessage=event=>renderGaps(event.data);
   worker.onerror=()=>{
    worker.terminate();
@@ -579,6 +720,7 @@ legroomNote.hidden=true;
 legroomNote.textContent='Illustrative seated pose. Foot support, entry and suspension travel need physical checks.';
 viewMenu.closest('label').after(legroomNote);
 function draw(){
+ if(marked)return drawProbe();
  if(viewMenu.value!=='legroom') return renderer.render(scene,camera);
  const saved=[];
  const driverVisible=adult.visible;
@@ -606,6 +748,7 @@ new ResizeObserver(resize).observe(viewport);controls.addEventListener('change',
 const directions={front:[1,-1,.8],rear:[1,1,.8],top:[.001,0,1],bottom:[.001,0,-1],side:[1,0,.1]};
 
 function view(){
+ leaveProbe();
  const legroom=viewMenu.value==='legroom';
  legroomNote.hidden=!legroom;
  const d=new THREE.Vector3(...(legroom?[1,0,0]:directions[viewMenu.value])).normalize();
@@ -663,7 +806,7 @@ root.querySelectorAll('input').forEach(el=>el.addEventListener('input',update));
 function displayPartName(name){return name;}
 const ray=new THREE.Raycaster();let down=null;
 renderer.domElement.addEventListener('pointerdown',e=>{down=[e.clientX,e.clientY];});
-renderer.domElement.addEventListener('pointerup',e=>{if(!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>5)return;const r=renderer.domElement.getBoundingClientRect();ray.setFromCamera(new THREE.Vector2((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1),camera);const hit=ray.intersectObjects(meshes.filter(m=>m.visible))[0];if(selected)selected.material.emissive.setHex(0);selected=hit?hit.object:null;root.querySelector('#mario-hide').disabled=!selected;if(selected){selected.material.emissive.setHex(0x554400);const u=selected.userData;detail.textContent=displayPartName(u.name)+' · '+[u.size.x,u.size.y,u.size.z].map(n=>n.toFixed(1)).join(' \u00D7 ')+' mm';}else detail.textContent='Click a panel to inspect';draw();});
+renderer.domElement.addEventListener('pointerup',e=>{if(marked||!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>5)return;const r=renderer.domElement.getBoundingClientRect();ray.setFromCamera(new THREE.Vector2((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1),camera);const hit=ray.intersectObjects(meshes.filter(m=>m.visible))[0];if(selected)selected.material.emissive.setHex(0);selected=hit?hit.object:null;root.querySelector('#mario-hide').disabled=!selected;if(selected){selected.material.emissive.setHex(0x554400);const u=selected.userData;detail.textContent=displayPartName(u.name)+' · '+[u.size.x,u.size.y,u.size.z].map(n=>n.toFixed(1)).join(' \u00D7 ')+' mm';}else detail.textContent='Click a panel to inspect';draw();});
 root.querySelector('#mario-hide').addEventListener('click',()=>{if(selected){selected.userData.hidden=true;selected.material.emissive.setHex(0);selected=null;root.querySelector('#mario-hide').disabled=true;detail.textContent='Selected part hidden';update();}});
 root.querySelector('#mario-show').addEventListener('click',()=>{meshes.forEach(m=>m.userData.hidden=false);root.querySelectorAll('[data-group]').forEach(el=>el.checked=true);update();});
 
@@ -672,6 +815,9 @@ root.querySelector('#test-pose').addEventListener('click',()=>{root.querySelecto
 const motionToggle = root.querySelector('#collision-toggle');
 const steering = root.querySelector('#steer-angle');
 const rise = root.querySelector('#wheel-rise');
+for(const el of [motionToggle,steering,rise,root.querySelector('#mario-explode'),root.querySelector('#reset-pose'),root.querySelector('#test-pose')]){
+ el.addEventListener(el.tagName==='BUTTON'?'click':'input',leaveProbe,true);
+}
 let animationId = null;
 function stopWheelAnimation(){
  if(animationId !== null) cancelAnimationFrame(animationId);

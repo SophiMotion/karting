@@ -24,11 +24,13 @@ function clearanceEngine(THREE, send) {
   }
   function build(parts) {
     const faces=[];
-    for (const {v,f} of parts) {
+    for (const {v,f,name,split} of parts) {
       const points=[];
       for (let i=0;i<v.length;i+=3) points.push(new V().fromArray(v,i));
       for (let i=0;i<f.length;i+=3) {
         const t=triangle(points[f[i]],points[f[i+1]],points[f[i+2]]);
+        if(name) t.panel=name;
+        if(split) t.lifts=[f[i],f[i+1],f[i+2]].map(j=>j>=split?70:0);
         if(t.getArea()>1e-9) faces.push(t);
       }
     }
@@ -40,18 +42,32 @@ function clearanceEngine(THREE, send) {
     const z=Math.max(0,a.min.z-b.max.z,b.min.z-a.max.z);
     return x*x+y*y+z*z;
   }
-  function distance(a,b,limit) {
+  function distance(a,b,limit,hit) {
     let best=limit*limit;
+    function save(wheel,panel,t,u){
+      best=wheel.distanceToSquared(panel);
+      hit.wheel=wheel.toArray();
+      hit.panel=panel.toArray();
+      hit.name=u.panel;
+      if(t.lifts){
+        const w=t.getBarycoord(wheel,new V());
+        hit.rise=w.x*t.lifts[0]+w.y*t.lifts[1]+w.z*t.lifts[2];
+      }
+    }
     function test(t,u,edges) {
       for(const e of t.edges) {
         const p=e.ray.origin;
         if(e.ray.intersectTriangle(u.a,u.b,u.c,false,point) && point.distanceToSquared(p)<=e.length2+1e-9) {
-          best=0; return;
+          save(point,point,edges?t:u,edges?u:t); return;
         }
-        best=Math.min(best,u.closestPointToPoint(p,point).distanceToSquared(p));
+        if(u.closestPointToPoint(p,point).distanceToSquared(p)<best){
+          if(edges)save(p,point,t,u);
+          else save(point,p,u,t);
+        }
         if(edges) for(const f of u.edges) {
           const sq=e.ray.distanceSqToSegment(f.ray.origin,f.end,onRay,onEdge);
-          if(sq<best && onRay.distanceToSquared(p)<=e.length2) best=onRay.distanceToSquared(onEdge);
+          if(sq<best && onRay.distanceToSquared(p)<=e.length2 && onRay.distanceToSquared(onEdge)<best)
+            save(onRay,onEdge,t,u);
         }
       }
     }
@@ -95,32 +111,34 @@ function clearanceEngine(THREE, send) {
         faces.push(j,k,j+n,k,k+n,j+n);
       }
     }
-    return build([{v:verts,f:faces}]);
+    return build([{v:verts,f:faces,split:sweep?n:0}]);
   }
   let targets,wheels,version;
-  function measure(angle,rise,sweep,mins,indices) {
+  function measure(angle,rise,sweep,mins,indices,hits) {
     for(const [index,part] of wheels.entries()) {
       if(sweep && !part.pivot && angle!==35) continue;
       const mesh=wheel(part,angle,rise,sweep);
       for(let i=0;i<2;i++) {
-        const gap=distance(mesh,targets[i],mins[i]);
+        const hit={angle,rise};
+        const gap=distance(mesh,targets[i],mins[i],hit);
         if(gap<mins[i]) {
           mins[i]=gap;
           indices[i]=index;
+          hits[i]=hit;
         }
       }
     }
     return mins;
   }
   function scan(id) {
-    const mins=[Infinity,Infinity],indices=[];
+    const mins=[Infinity,Infinity],indices=[],hits=[];
     let index=0;
     function next() {
       if(id!==version) return;
       const angle=(index%2?-1:1)*(35-Math.floor(index/2));
-      measure(angle,0,true,mins,indices);
+      measure(angle,0,true,mins,indices,hits);
       if(++index<71) setTimeout(next,0);
-      else send({id,mins,indices,sweep:true});
+      else send({id,mins,indices,hits,sweep:true});
     }
     next();
   }
@@ -131,8 +149,8 @@ function clearanceEngine(THREE, send) {
       wheels=data.wheels;
       setTimeout(()=>scan(data.id),0);
     }
-    const indices=[];
-    if(data.id===version) send({id:version,pose:data.pose,mins:measure(...data.pose,false,[Infinity,Infinity],indices),indices});
+    const indices=[],hits=[];
+    if(data.id===version) send({id:version,pose:data.pose,mins:measure(...data.pose,false,[Infinity,Infinity],indices,hits),indices,hits});
   };
 }
 if(typeof importScripts==='function') {
