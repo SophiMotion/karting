@@ -414,6 +414,9 @@ resetShape.addEventListener('click',()=>{
  refreshDimensionControls();reshapeShell();
 });
 dimensionControls.append(resetShape);
+const crownNote=document.createElement('small');
+crownNote.textContent='Body height raises the fender crowns while keeping the inner wheel arches fixed.';
+dimensionControls.append(crownNote);
 const seating=document.createElement('section');
 seating.innerHTML='<h2>Seat position</h2><div class="viz-controls"><label>Seat setback <span id="seat-value">0 mm</span><input type="range" id="seat-offset" min="0" max="100" value="0" step="5" aria-label="Seat setback in millimetres"></label><small id="setback-limit"></small><small id="reach-note"></small><button type="button" id="inspect-legs">Inspect legroom</button></div><p class="method">The rear cockpit opening extends automatically as needed. Overall shell length stays fixed. Seat, shocks and foot position are estimates.</p>';
 shapePanel.after(seating);
@@ -479,6 +482,14 @@ function openingOffset(x,y,rise,sy){
  const weight=Math.max(0,Math.min(1,(y+448.8)/64.1,(-305-y)/75,(110-Math.abs(x))/55));
  return weight*(rise*shaftSlope+292.2*(sy-1));
 }
+function fenderLift(dx,dz,radius,rise){
+ // The CAD cross-section has two circular skins. Keep the wheel-facing
+ // skin fixed and add height only above it, tapering out at the arch tips.
+ const sectionRadius=Math.hypot(dx,radius-204.77);
+ if(sectionRadius<117 || !rise)return 0;
+ const crown=Math.max(0,(dz/radius-0.41)/0.59);
+ return rise*Math.pow(crown,1.65);
+}
 function reshapeShell(){
  const extra=syncSeat();
  resized=extra>0||definitions.some(([key, , base])=>dimensions[key]!==base);
@@ -496,7 +507,7 @@ function reshapeShell(){
     const [px,py,pz]=pivot;
     const radius=Math.hypot(y-py,z-pz);
     const ratio=radius?(radius+dimensions.clearance-115)/radius:1;
-    positions.setXYZ(i,px+(x-px)*dimensions.fenderWidth/185,py+(y-py)*ratio,pz+(z-pz)*ratio);
+    positions.setXYZ(i,px+(x-px)*dimensions.fenderWidth/185,py+(y-py)*ratio,pz+(z-pz)*ratio+fenderLift(x-px,z-pz,radius,rise));
    }else{
     // Blend the cockpit extension back to zero before the fenders and tail.
     const extension=extra*Math.max(0,Math.min(1,(y-40)/220,(590-y)/220,(260-Math.abs(x))/45));
