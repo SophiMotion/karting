@@ -251,9 +251,11 @@ const skin=new THREE.MeshStandardMaterial({color:0xe7bc91,transparent:true,opaci
 function ellipsoid(p,r,mat){const m=new THREE.Mesh(new THREE.SphereGeometry(1,24,16),mat);m.position.set(...p);m.scale.set(...r);adult.add(m);return m;}
 function limb(a,b,r){const av=new THREE.Vector3(...a),bv=new THREE.Vector3(...b),d=bv.clone().sub(av);const m=new THREE.Mesh(new THREE.CylinderGeometry(r*.85,r,d.length(),18),suit);m.position.copy(av.add(bv).multiplyScalar(.5));m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize());adult.add(m);ellipsoid(a,[r,r,r],suit);ellipsoid(b,[r*.85,r*.85,r*.85],suit);}
 // Preserve the two reference arm lengths as the seat moves away from the wheel.
-function driverArm(side,setback){
+// The original shaft leans 12 degrees from vertical toward the driver.
+const shaftSlope=Math.tan(12*Math.PI/180);
+function driverArm(side,setback,rise=0){
  const shoulder=new THREE.Vector3(side*185,255+setback,590);
- const grip=new THREE.Vector3(side*130,-385,435);
+ const grip=new THREE.Vector3(side*130,-385+rise*shaftSlope,435+rise);
  const bend=new THREE.Vector3(side*220,-55,400);
  const upper=Math.hypot(35,310,190), lower=Math.hypot(90,330,35);
  const axis=grip.clone().sub(shoulder);
@@ -267,7 +269,7 @@ function driverArm(side,setback){
  const hand=shoulder.clone().addScaledVector(axis,reach);
  return {shoulder,elbow,hand,shortfall:hand.distanceTo(grip)};
 }
-function positionDriver(setback){
+function positionDriver(setback,rise=0){
  for(const child of [...adult.children]){
   adult.remove(child);
   child.geometry.dispose();
@@ -288,7 +290,7 @@ for(const side of [-1,1]){
  limb([side*90,hipY,116],knee,72);
  limb(knee,[side*105,ankleY,ankleZ],48);
  ellipsoid([side*105,-255,130],[53,125,45],suit);
- const {shoulder,elbow,hand}=driverArm(side,setback);
+ const {shoulder,elbow,hand}=driverArm(side,setback,rise);
  limb(shoulder.toArray(),elbow.toArray(),43);
  limb(elbow.toArray(),hand.toArray(),34);
  ellipsoid(hand.toArray(),[35,55,25],skin);
@@ -345,7 +347,7 @@ for(const part of parts){
 }
 
 const shapePanel = document.createElement('section');
-shapePanel.innerHTML = '<h2>Shell dimensions</h2><div class="viz-controls" id="shell-dimensions"></div><p class="method">The original shell dimensions are the minimums. Above 410 mm, the hood stays lower around the steering column. Check panel seams after resizing.</p>';
+shapePanel.innerHTML = '<h2>Shell dimensions</h2><div class="viz-controls" id="shell-dimensions"></div><p class="method">The original shell dimensions are the minimums. The hood and rear body rise together. The steering shaft extends along its axis from the fixed lower mount. Check panel seams after resizing.</p>';
 root.querySelector('aside').prepend(shapePanel);
 const allBody = meshes.filter(mesh => mesh.userData.group === 'shell' && !mesh.userData.name.includes('fender'));
 const shellBox = new THREE.Box3();
@@ -428,10 +430,11 @@ function syncSeat(){
   : 'Rear cockpit extension starts above '+limit+' mm setback.';
  const mm=Number(seatOffset.value);
  seating.querySelector('#seat-value').textContent=mm+' mm';
- const shortfall=Math.round(driverArm(1,mm).shortfall);
+ const rise=dimensions.bodyHeight-definitions[4][2];
+ const shortfall=Math.round(driverArm(1,mm,rise).shortfall);
  seating.querySelector('#reach-note').textContent=shortfall
   ? 'Reference hands fall '+shortfall+' mm short of the grip centres.' : '';
- positionDriver(mm);
+ positionDriver(mm,rise);
  return extension;
 }
 seatOffset.addEventListener('input',reshapeShell);
@@ -448,18 +451,42 @@ const editableShell = meshes.filter(mesh=>mesh.userData.group==='shell').map(mes
  const pivot=wheelPivots[mesh.userData.name.split('_fender')[0]];
  return {mesh,pivot,original:mesh.geometry.attributes.position.array.slice()};
 });
-// Keep the entire hood at the steering opening's scale. Apply the remaining
-// height progressively along the cockpit sides, reaching full height at the rear.
-function bodyZ(y,z,height){
- const blend=Math.max(0,Math.min(1,(y+300)/550));
- const scale=(Math.min(height,410)+Math.max(0,height-410)*blend*blend*(3-2*blend))/395;
- return shellBox.min.z+(z-shellBox.min.z)*scale;
+const steeringParts=meshes.filter(mesh=>/^Frame component (5[6-9]|6[01])$/.test(mesh.userData.name))
+ .map(mesh=>({mesh,shaft:mesh.userData.name==='Frame component 57',original:mesh.geometry.attributes.position.array.slice()}));
+function refreshGeometry(mesh){
+ const geometry=mesh.geometry;
+ geometry.attributes.position.needsUpdate=true;
+ geometry.computeVertexNormals();
+ geometry.computeBoundingBox();
+ geometry.computeBoundingSphere();
+ geometry.boundingBox.getCenter(mesh.userData.center);
+ geometry.boundingBox.getSize(mesh.userData.size);
+}
+function raiseSteering(rise){
+ for(const {mesh,shaft,original} of steeringParts){
+  const positions=mesh.geometry.attributes.position;
+  for(let i=0;i<positions.count;i++){
+   const k=i*3, z=original[k+2];
+   // Only move the shaft's upper ring. Its lower collar stays on the chassis.
+   const lift=shaft && z<300 ? 0 : rise;
+   positions.setXYZ(i,original[k],original[k+1]+lift*shaftSlope,z+lift);
+  }
+  refreshGeometry(mesh);
+ }
+}
+function openingOffset(x,y,rise,sy){
+ // Keep the narrow rear lip of the stripe clear of the inclined shaft.
+ const weight=Math.max(0,Math.min(1,(y+448.8)/64.1,(-305-y)/75,(110-Math.abs(x))/55));
+ return weight*(rise*shaftSlope+292.2*(sy-1));
 }
 function reshapeShell(){
  const extra=syncSeat();
  resized=extra>0||definitions.some(([key, , base])=>dimensions[key]!==base);
  const sx=dimensions.bodyWidth/definitions[2][2];
  const sy=dimensions.bodyLength/definitions[3][2];
+ const sz=dimensions.bodyHeight/definitions[4][2];
+ const rise=dimensions.bodyHeight-definitions[4][2];
+ raiseSteering(rise);
  for(const {mesh,pivot,original} of editableShell){
   const geometry=mesh.geometry;
   const positions=geometry.attributes.position;
@@ -473,12 +500,10 @@ function reshapeShell(){
    }else{
     // Blend the cockpit extension back to zero before the fenders and tail.
     const extension=extra*Math.max(0,Math.min(1,(y-40)/220,(590-y)/220,(260-Math.abs(x))/45));
-    positions.setXYZ(i,shellCentre.x+(x-shellCentre.x)*sx,shellCentre.y+(y-shellCentre.y)*sy+extension,bodyZ(y,z,dimensions.bodyHeight));
+    positions.setXYZ(i,shellCentre.x+(x-shellCentre.x)*sx,shellCentre.y+(y-shellCentre.y)*sy+extension+openingOffset(x,y,rise,sy),shellBox.min.z+(z-shellBox.min.z)*sz);
    }
   }
-  positions.needsUpdate=true;
-  geometry.computeVertexNormals();geometry.computeBoundingBox();geometry.computeBoundingSphere();
-  geometry.boundingBox.getCenter(mesh.userData.center);geometry.boundingBox.getSize(mesh.userData.size);
+  refreshGeometry(mesh);
  }
  if(selected){
   const u=selected.userData;
