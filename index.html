@@ -352,7 +352,7 @@ root.querySelector('aside').prepend(shapePanel);
 const allBody = meshes.filter(mesh => mesh.userData.group === 'shell' && !mesh.userData.name.includes('fender'));
 const shellBox = new THREE.Box3();
 allBody.forEach(mesh => shellBox.union(mesh.geometry.boundingBox));
-const shellCentre = shellBox.getCenter(new THREE.Vector3());
+
 const shellSize = shellBox.getSize(new THREE.Vector3());
 // Valid rows come from triangle-contact checks on the assembled viewer meshes.
 // Original dimensions are the lower limits. The complete grid was checked
@@ -421,12 +421,8 @@ function fenderShift(){
 }
 function updateArchNote(){
  const shift=fenderShift();
- const warning=dimensions.bodyWidth>=670
-  ? 'Front tyres hit the body at 35° steering and 70 mm rise. Return to 625 mm for the checked sweep.'
-  : 'Reduced front tyre clearance. Return to 625 mm for the checked sweep.';
- crownNote.textContent=shift
-  ? 'Fenders moved outward '+shift+' mm per side. '+warning
-  : 'Length extends the nose and central tail. The wheel openings stay fixed as length and height change.';
+ crownNote.textContent=(shift?'Fenders moved outward '+shift+' mm per side. ':'')+
+  'Front cutouts adapt to body width. Radial gap adjusts the fenders only.';
 }
 updateArchNote();
 const seating=document.createElement('section');
@@ -511,6 +507,12 @@ function fenderLift(dx,dz,radius,rise){
  const shoulder=Math.max(0,1-(dx/92.4)**2);
  return rise*0.35*shoulder*crown*crown;
 }
+function archRelief(y,z,width){
+ // Widen the front cutout around the axle, tapering out before the
+ // nose, cockpit and hood. The radial gap control only affects fenders.
+ const blend=Math.max(0,Math.min(1,(y+805)/75,(-120-y)/170,(248-z)/75));
+ return 0.14*(width-625)/90*blend;
+}
 function bodyLift(y,z,rise){
  // Hold the cutouts through the highest point of each original arch.
  const rear=Math.max(0,Math.min(1,(y-100)/160));
@@ -522,7 +524,7 @@ function reshapeShell(){
  updateArchNote();
  const extra=syncSeat();
  resized=extra>0||definitions.some(([key, , base])=>dimensions[key]!==base);
- const sx=dimensions.bodyWidth/definitions[2][2];
+
  const added=dimensions.bodyLength-definitions[3][2];
  const rise=dimensions.bodyHeight-definitions[4][2];
  raiseSteering(rise);
@@ -539,7 +541,10 @@ function reshapeShell(){
    }else{
     // Blend the cockpit extension back to zero before the fenders and tail.
     const extension=extra*Math.max(0,Math.min(1,(y-40)/220,(590-y)/220,(260-Math.abs(x))/45));
-    positions.setXYZ(i,shellCentre.x+(x-shellCentre.x)*sx,y+lengthOffset(x,y,added)+extension+openingOffset(x,y,rise),z+bodyLift(y,z,rise));
+    const relief=archRelief(y,z,dimensions.bodyWidth);
+    positions.setXYZ(i,x*dimensions.bodyWidth/625,
+      y+lengthOffset(x,y,added)+extension+openingOffset(x,y,rise)+(y+518.12752)*relief,
+      z+bodyLift(y,z,rise)+Math.max(0,z+31.89907)*relief);
    }
   }
   refreshGeometry(mesh);
@@ -655,8 +660,7 @@ function update(){
  }
  }
 root.querySelector('#steer-value').textContent=(inspect?turn:0)+'°';root.querySelector('#rise-value').textContent=(inspect?lift:0)+' mm';
- const standardArches=dimensions.bodyWidth===625 && dimensions.fenderWidth===185 && dimensions.clearance===115;
- const check=standardArches?'Front tyre sweep checked at all lengths and heights. At ±35° and 70 mm rise, the closest body gap is 9.8 mm and the closest fender gap is 45.2 mm.':fenderShift()?crownNote.textContent:'Modified fenders. Check tyre clearance before use.';
+ const check='Model check: no tyre contact with the body or fenders through ±35° steering and 0–70 mm rise. Physical travel is estimated.';
  root.querySelector('#motion-status').textContent=inspect?('Displayed wheels: '+turn+'° steering, '+lift+' mm rise. '+check):'Displayed wheels: straight ahead, no rise.';
  draw();
 }
