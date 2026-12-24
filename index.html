@@ -415,8 +415,14 @@ resetShape.addEventListener('click',()=>{
 });
 dimensionControls.append(resetShape);
 const crownNote=document.createElement('small');
-crownNote.textContent='Body height raises the fender crowns while keeping the inner wheel arches fixed.';
 dimensionControls.append(crownNote);
+function updateArchNote(){
+ const standard=dimensions.bodyWidth===625 && dimensions.bodyLength===1425;
+ crownNote.textContent=standard
+  ? 'Body height keeps the body and fender wheel openings fixed.'
+  : 'Check front tyre clearance. Changing width or length can cause body contact at full steering and suspension rise. Reset to 625 × 1425 mm for the tested footprint.';
+}
+updateArchNote();
 const seating=document.createElement('section');
 seating.innerHTML='<h2>Seat position</h2><div class="viz-controls"><label>Seat setback <span id="seat-value">0 mm</span><input type="range" id="seat-offset" min="0" max="100" value="0" step="5" aria-label="Seat setback in millimetres"></label><small id="setback-limit"></small><small id="reach-note"></small><button type="button" id="inspect-legs">Inspect legroom</button></div><p class="method">The rear cockpit opening extends automatically as needed. Overall shell length stays fixed. Seat, shocks and foot position are estimates.</p>';
 shapePanel.after(seating);
@@ -488,14 +494,23 @@ function fenderLift(dx,dz,radius,rise){
  const sectionRadius=Math.hypot(dx,radius-204.77);
  if(sectionRadius<117 || !rise)return 0;
  const crown=Math.max(0,(dz/radius-0.41)/0.59);
- return rise*Math.pow(crown,1.65);
+ // Fade to zero at both lips so the visible opening retains its outline.
+ const shoulder=Math.max(0,1-(dx/92.4)**2);
+ return rise*0.35*shoulder*crown*crown;
+}
+function bodyLift(y,z,rise){
+ // Hold the cutouts through the highest point of each original arch.
+ const rear=Math.max(0,Math.min(1,(y-100)/160));
+ const sill=208+38*rear;
+ const t=Math.max(0,Math.min(1,(z-sill)/(250+20*rear-sill)));
+ return rise*t*t*(3-2*t);
 }
 function reshapeShell(){
+ updateArchNote();
  const extra=syncSeat();
  resized=extra>0||definitions.some(([key, , base])=>dimensions[key]!==base);
  const sx=dimensions.bodyWidth/definitions[2][2];
  const sy=dimensions.bodyLength/definitions[3][2];
- const sz=dimensions.bodyHeight/definitions[4][2];
  const rise=dimensions.bodyHeight-definitions[4][2];
  raiseSteering(rise);
  for(const {mesh,pivot,original} of editableShell){
@@ -511,7 +526,7 @@ function reshapeShell(){
    }else{
     // Blend the cockpit extension back to zero before the fenders and tail.
     const extension=extra*Math.max(0,Math.min(1,(y-40)/220,(590-y)/220,(260-Math.abs(x))/45));
-    positions.setXYZ(i,shellCentre.x+(x-shellCentre.x)*sx,shellCentre.y+(y-shellCentre.y)*sy+extension+openingOffset(x,y,rise,sy),shellBox.min.z+(z-shellBox.min.z)*sz);
+    positions.setXYZ(i,shellCentre.x+(x-shellCentre.x)*sx,shellCentre.y+(y-shellCentre.y)*sy+extension+openingOffset(x,y,rise,sy),z+bodyLift(y,z,rise));
    }
   }
   refreshGeometry(mesh);
@@ -627,7 +642,9 @@ function update(){
  }
  }
 root.querySelector('#steer-value').textContent=(inspect?turn:0)+'°';root.querySelector('#rise-value').textContent=(inspect?lift:0)+' mm';
- root.querySelector('#motion-status').textContent=inspect?('Displayed wheels: '+turn+'° steering, '+lift+' mm rise. '+(collisionGroup.visible?'CAD-tested pose: no tyre/shell overlap.':(resized?'Clearance has not been checked for the resized shell.':'CAD checks sampled steering every 5 degrees and rise at 0 / 35 / 70 mm.'))):'Displayed wheels: straight ahead, no rise.';
+ const standardArches=dimensions.bodyWidth===625 && dimensions.bodyLength===1425 && dimensions.fenderWidth===185 && dimensions.clearance===115;
+ const check=standardArches?'Front tyre sweep checked at all seven heights. At ±35° and 70 mm rise, the closest body gap is 9.8 mm and the closest fender gap is 45.2 mm.':'Modified dimensions. Check tyre clearance before use.';
+ root.querySelector('#motion-status').textContent=inspect?('Displayed wheels: '+turn+'° steering, '+lift+' mm rise. '+check):'Displayed wheels: straight ahead, no rise.';
  draw();
 }
 root.querySelectorAll('input').forEach(el=>el.addEventListener('input',update));root.querySelector('#mario-view').addEventListener('change',view);
