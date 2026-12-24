@@ -416,11 +416,17 @@ resetShape.addEventListener('click',()=>{
 dimensionControls.append(resetShape);
 const crownNote=document.createElement('small');
 dimensionControls.append(crownNote);
+function fenderShift(){
+ return (dimensions.bodyWidth-definitions[2][2])/2;
+}
 function updateArchNote(){
- const standard=dimensions.bodyWidth===625 && dimensions.bodyLength===1425;
- crownNote.textContent=standard
-  ? 'Body height keeps the body and fender wheel openings fixed.'
-  : 'Check front tyre clearance. Changing width or length can cause body contact at full steering and suspension rise. Reset to 625 × 1425 mm for the tested footprint.';
+ const shift=fenderShift();
+ const warning=dimensions.bodyWidth>=670
+  ? 'Front tyres hit the body at 35° steering and 70 mm rise. Return to 625 mm for the checked sweep.'
+  : 'Reduced front tyre clearance. Return to 625 mm for the checked sweep.';
+ crownNote.textContent=shift
+  ? 'Fenders moved outward '+shift+' mm per side. '+warning
+  : 'Length extends the nose and central tail. The wheel openings stay fixed as length and height change.';
 }
 updateArchNote();
 const seating=document.createElement('section');
@@ -483,10 +489,17 @@ function raiseSteering(rise){
   refreshGeometry(mesh);
  }
 }
-function openingOffset(x,y,rise,sy){
+function lengthOffset(x,y,added){
+ // Extend the nose ahead of the front arch and the central tail inside
+ // the rear arches. Keep the cockpit gain used by the setback limits.
+ const nose=Math.max(0,Math.min(1,(-735-y)/70));
+ const tail=Math.max(0,Math.min(1,(y+92.5)/712.5,(282-Math.abs(x))/52));
+ return added*0.5*(tail-nose);
+}
+function openingOffset(x,y,rise){
  // Keep the narrow rear lip of the stripe clear of the inclined shaft.
  const weight=Math.max(0,Math.min(1,(y+448.8)/64.1,(-305-y)/75,(110-Math.abs(x))/55));
- return weight*(rise*shaftSlope+292.2*(sy-1));
+ return weight*rise*shaftSlope;
 }
 function fenderLift(dx,dz,radius,rise){
  // The CAD cross-section has two circular skins. Keep the wheel-facing
@@ -510,7 +523,7 @@ function reshapeShell(){
  const extra=syncSeat();
  resized=extra>0||definitions.some(([key, , base])=>dimensions[key]!==base);
  const sx=dimensions.bodyWidth/definitions[2][2];
- const sy=dimensions.bodyLength/definitions[3][2];
+ const added=dimensions.bodyLength-definitions[3][2];
  const rise=dimensions.bodyHeight-definitions[4][2];
  raiseSteering(rise);
  for(const {mesh,pivot,original} of editableShell){
@@ -522,11 +535,11 @@ function reshapeShell(){
     const [px,py,pz]=pivot;
     const radius=Math.hypot(y-py,z-pz);
     const ratio=radius?(radius+dimensions.clearance-115)/radius:1;
-    positions.setXYZ(i,px+(x-px)*dimensions.fenderWidth/185,py+(y-py)*ratio,pz+(z-pz)*ratio+fenderLift(x-px,z-pz,radius,rise));
+    positions.setXYZ(i,px+Math.sign(px)*fenderShift()+(x-px)*dimensions.fenderWidth/185,py+(y-py)*ratio,pz+(z-pz)*ratio+fenderLift(x-px,z-pz,radius,rise));
    }else{
     // Blend the cockpit extension back to zero before the fenders and tail.
     const extension=extra*Math.max(0,Math.min(1,(y-40)/220,(590-y)/220,(260-Math.abs(x))/45));
-    positions.setXYZ(i,shellCentre.x+(x-shellCentre.x)*sx,shellCentre.y+(y-shellCentre.y)*sy+extension+openingOffset(x,y,rise,sy),z+bodyLift(y,z,rise));
+    positions.setXYZ(i,shellCentre.x+(x-shellCentre.x)*sx,y+lengthOffset(x,y,added)+extension+openingOffset(x,y,rise),z+bodyLift(y,z,rise));
    }
   }
   refreshGeometry(mesh);
@@ -642,8 +655,8 @@ function update(){
  }
  }
 root.querySelector('#steer-value').textContent=(inspect?turn:0)+'°';root.querySelector('#rise-value').textContent=(inspect?lift:0)+' mm';
- const standardArches=dimensions.bodyWidth===625 && dimensions.bodyLength===1425 && dimensions.fenderWidth===185 && dimensions.clearance===115;
- const check=standardArches?'Front tyre sweep checked at all seven heights. At ±35° and 70 mm rise, the closest body gap is 9.8 mm and the closest fender gap is 45.2 mm.':'Modified dimensions. Check tyre clearance before use.';
+ const standardArches=dimensions.bodyWidth===625 && dimensions.fenderWidth===185 && dimensions.clearance===115;
+ const check=standardArches?'Front tyre sweep checked at all lengths and heights. At ±35° and 70 mm rise, the closest body gap is 9.8 mm and the closest fender gap is 45.2 mm.':fenderShift()?crownNote.textContent:'Modified fenders. Check tyre clearance before use.';
  root.querySelector('#motion-status').textContent=inspect?('Displayed wheels: '+turn+'° steering, '+lift+' mm rise. '+check):'Displayed wheels: straight ahead, no rise.';
  draw();
 }
