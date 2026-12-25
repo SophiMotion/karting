@@ -150,7 +150,14 @@ function clearanceEngine(THREE, send) {
       setTimeout(()=>scan(data.id),0);
     }
     const indices=[],hits=[];
-    if(data.id===version) send({id:version,pose:data.pose,mins:measure(...data.pose,false,[Infinity,Infinity],indices,hits),indices,hits});
+    // The reference seat moves only when the shell geometry is rebuilt.
+    let seatGap;
+    if(data.seat){
+      const seat=build([data.seat]);
+      seatGap=distance(seat,targets[0],Infinity,{});
+      seatGap=distance(seat,targets[1],seatGap,{});
+    }
+    if(data.id===version) send({id:version,seatGap,pose:data.pose,mins:measure(...data.pose,false,[Infinity,Infinity],indices,hits),indices,hits});
   };
 }
 if(typeof importScripts==='function') {
