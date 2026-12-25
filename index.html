@@ -229,6 +229,8 @@ root.querySelector('#mario-opacity').value = 1;
 <script src="./viewer/OrbitControls.js"></script>
 <script src="./viewer/clearance.js?v=seat3"></script>
 <style>
+#profiles output{font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
+#profiles small:empty{display:none}
 #profiles label small{grid-column:1/-1;font-size:12px;color:var(--quiet)}
 #profiles label span,#tyre-gaps .gap-link{font-variant-numeric:tabular-nums}
 #profiles label span{font-weight:600}
@@ -388,11 +390,11 @@ const shellMeshes=meshes.filter(m=>m.userData.group==='shell');
 const shapePanel=document.createElement('section');
 shapePanel.innerHTML=`<h2>Shell dimensions</h2>
 <div id="shell-dimensions" class="viz-controls">
-<strong>Mario V2 · Panel dimensions</strong>
+<strong>Mario V2 · Body and seat</strong>
 <div id="profiles" class="viz-controls"></div>
 <button type="button" id="reset-contours">Reset to original V2</button>
 <small>Length × width × height (mm)</small><div>Body · <output id="body-size"></output></div><div>Overall · <output id="v2-size"></output></div>
-</div><p class="method">Fenders follow body width. Fender width adjusts their outer edges separately. The radial slider opens the outer arches and trims up to 4 mm from the tyre-facing edge of the front fenders. The radial setting leaves the body openings unchanged.</p>
+</div><p class="method">Fenders follow body width. Fender width adjusts their outer edges separately.</p>
 <p class="method">Ribs and clamp receivers follow their panels. Check mount alignment with the fixed chassis after resizing. Preview only. The STEP file stays unchanged.</p>`;
 root.querySelector('aside').prepend(shapePanel);
 const definitions=[
@@ -400,7 +402,7 @@ const definitions=[
  ['bodyLength','Body length',1475,1535],
  ['bodyHeight','Body height',395,435],
  ['fenderWidth','Fender width',185,250],
- ['clearance','Nominal radial tyre gap',115,160]
+ ['setback','Seat setback',0,100]
 ];
 const skins=shellMeshes.map(mesh=>({
  mesh,base:mesh.geometry.attributes.position.array.slice()
@@ -431,26 +433,13 @@ function reshapeV2(base,out,part,d){
   // Both halves use the same field across the crown. Only the arch skins
   // and their return edges expand. The original joint strips stay in place.
   const front=part.name.startsWith('Front');
-  const cy=front?-518.12752:427.5, cz=-31.89907;
   const lip=front?485.1887:474.92;
   const moving=new Uint8Array(base.length/3);
   for(const j of part.arch)moving[j]=1;
   for(let k=0;k<base.length;k+=3){
-   const x=base[k],y=base[k+1]-cy,z=base[k+2]-cz;
+   const x=base[k];
    const free=moving[k/3]*blend((Math.abs(x)-328)/(lip-333));
-   // Relieve the exposed tyre-side edge only. Stop before the mounting
-   // face, counterbores, split and lower end of the flange.
-   const relief=front ? blend((Math.abs(x)-308)/12)*
-     blend((Math.abs(y)-30)/60)*blend((221-Math.abs(y))/21)*
-     blend((273-Math.hypot(y,z))/6) : 0;
-   out[k]+=Math.sign(x)*spread;
-   if(!free&&!relief)continue;
-   const gapChange=d.clearance-115;
-   const edgeTrim=4*gapChange/45;
-   const dr=(gapChange*free+edgeTrim*relief)/Math.hypot(y,z);
-   out[k]+=Math.sign(x)*(d.fenderWidth-185)*free;
-   out[k+1]+=y*dr;
-   out[k+2]+=z*dr;
+   out[k]+=Math.sign(x)*(spread+(d.fenderWidth-185)*free);
   }
   return;
  }
@@ -506,7 +495,7 @@ function raiseSteering(rise){
 }
 function applyDimensions(){
  const params=Object.fromEntries([...profileInputs].map(([key,input])=>[key,Number(input.value)]));
- params.setback=Number(seatOffset.value);
+
  for(const {mesh,base} of skins){
   const g=mesh.geometry,attr=g.attributes.position;
   reshapeV2(base,attr.array,mesh.userData,params);
@@ -526,6 +515,7 @@ for(const [key,title,min,max] of definitions){
  const row=document.createElement('label');
  row.innerHTML=title+'<span>'+min+' mm</span><input type="range" min="'+min+'" max="'+max+'" step="5" value="'+min+'" data-dimension="'+key+'"><small>'+min+'–'+max+' mm</small>';
  const input=row.querySelector('input');
+ if(key==='setback')input.id='seat-offset';
  profileInputs.set(key,input);
  input.addEventListener('input',()=>{
   row.querySelector('span').textContent=input.value+' mm';
@@ -534,10 +524,10 @@ for(const [key,title,min,max] of definitions){
  shapePanel.querySelector('#profiles').append(row);
 }
 const sweepReadout=document.createElement('output');
-sweepReadout.style.cssText='font-size:13px;font-weight:600;font-variant-numeric:tabular-nums';
+
 shapePanel.querySelector('#profiles').append(sweepReadout);
 shapePanel.querySelector('#reset-contours').addEventListener('click',()=>{
- seatOffset.value='0';
+
  for(const input of profileInputs.values()){
   input.value=input.min;
   input.parentElement.querySelector('span').textContent=input.min+' mm';
@@ -546,16 +536,17 @@ shapePanel.querySelector('#reset-contours').addEventListener('click',()=>{
 });
 measureEnvelope();
 
-const seating=document.createElement('section');
-seating.innerHTML='<h2>Seat position</h2><div class="viz-controls"><label>Seat setback <span id="seat-value">0 mm</span><input type="range" id="seat-offset" min="0" max="100" value="0" step="5" aria-label="Seat setback in millimetres"></label><small id="setback-limit"></small><strong id="seat-gap">Measuring seat clearance…</strong><small id="reach-note"></small><button type="button" id="inspect-legs">Inspect legroom</button></div><p class="method">Seat movement is a fit preview. The seat mounts stay fixed. Seat, shocks and foot position are estimates.</p>';
-shapePanel.after(seating);
-const seatOffset=seating.querySelector('#seat-offset');
+const seating=shapePanel.querySelector('#profiles');
+const seatOffset=profileInputs.get('setback');
+sweepReadout.insertAdjacentHTML('beforebegin','<output id="seat-gap">Measuring seat clearance…</output>');
+sweepReadout.insertAdjacentHTML('afterend','<small id="setback-limit"></small><small id="reach-note"></small><button type="button" id="inspect-legs">Inspect legroom</button>');
+shapePanel.insertAdjacentHTML('beforeend','<p class="method">Seat mounts stay fixed. Seat shape, shocks and foot position are estimates.</p>');
 function syncSeat(){
 
  const mm=Number(seatOffset.value);
  const extra=rearRelief({setback:mm,bodyHeight:Number(profileInputs.get('bodyHeight').value)});
  seating.querySelector('#setback-limit').textContent=extra?'Rear opening extended by '+Number(extra.toFixed(1))+' mm for the seat back.':'Original rear opening';
- seating.querySelector('#seat-value').textContent=mm+' mm';
+
  const rise=Number(profileInputs.get('bodyHeight').value)-395;
  const shortfall=Math.round(driverArm(1,mm,rise).shortfall);
  seating.querySelector('#reach-note').textContent=shortfall
@@ -563,7 +554,7 @@ function syncSeat(){
  positionDriver(mm,rise);
 
 }
-seatOffset.addEventListener('input',applyDimensions);
+
 syncSeat();
 seating.querySelector('#inspect-legs').addEventListener('click',()=>{
  viewMenu.value='legroom';
