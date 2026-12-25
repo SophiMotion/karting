@@ -227,6 +227,7 @@ root.querySelector('#mario-opacity').value = 1;
 }
 </script><script src="./viewer/three.min.js"></script>
 <script src="./viewer/OrbitControls.js"></script>
+<script src="./viewer/shell-export.js"></script>
 <script src="./viewer/clearance.js?v=seat3"></script>
 <style>
 #profiles output{font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
@@ -536,6 +537,7 @@ shapePanel.querySelector('#reset-contours').addEventListener('click',()=>{
 });
 measureEnvelope();
 
+installShellDownload(root,shellMeshes,profileInputs);
 const seating=shapePanel.querySelector('#profiles');
 const seatOffset=profileInputs.get('setback');
 sweepReadout.insertAdjacentHTML('beforebegin','<output id="seat-gap">Measuring seat clearance…</output>');
@@ -920,6 +922,16 @@ header img{width:152px;height:auto}
 .stage{grid-area:stage;display:flex;flex-direction:column}
 .stage-top{padding:12px 16px;gap:10px}
 .stage-top strong{margin-right:auto}
+#shell-export{box-sizing:border-box;width:min(420px,92vw);padding:22px;border:1px solid var(--line);border-radius:16px;background:white;color:var(--foreground);font:inherit}
+[data-theme=dark] #shell-export{background:#1b1e25}
+#shell-export::backdrop{background:#10192888}
+#shell-export form{display:flex;justify-content:space-between;align-items:center}
+#shell-export h2{margin:0;font-size:19px}
+#shell-export p{font-size:14px;line-height:1.5;color:var(--quiet)}
+#shell-export #export-size{font-weight:600;color:inherit}
+#shell-export [data-file]{display:block;width:100%;padding:12px;margin:10px 0}
+#download-shell,#shell-export [data-file=stl]{background:#205ac9;color:white;border-color:transparent;font-weight:600}
+#download-shell:hover,#shell-export [data-file=stl]:hover{background:#1749a8}
 #mario-canvas{flex:1 0 auto;height:clamp(310px,47vh,580px)!important}
 #mario-detail{min-height:0}
 .design-tools{grid-area:design}
