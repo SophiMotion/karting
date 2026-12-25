@@ -227,7 +227,7 @@ root.querySelector('#mario-opacity').value = 1;
 }
 </script><script src="./viewer/three.min.js"></script>
 <script src="./viewer/OrbitControls.js"></script>
-<script src="./viewer/shell-export.js"></script>
+<script src="./viewer/shell-export.js?v=2"></script>
 <script src="./viewer/clearance.js?v=seat3"></script>
 <style>
 #profiles output{font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
@@ -929,9 +929,11 @@ header img{width:152px;height:auto}
 #shell-export h2{margin:0;font-size:19px}
 #shell-export p{font-size:14px;line-height:1.5;color:var(--quiet)}
 #shell-export #export-size{font-weight:600;color:inherit}
-#shell-export [data-file]{display:block;width:100%;padding:12px;margin:10px 0}
-#download-shell,#shell-export [data-file=stl]{background:#205ac9;color:white;border-color:transparent;font-weight:600}
-#download-shell:hover,#shell-export [data-file=stl]:hover{background:#1749a8}
+#shell-export a{box-sizing:border-box;text-decoration:none;text-align:center;border-radius:8px}
+#shell-export h3{font-size:15px;margin:18px 0 8px}
+#shell-export [data-file]{display:block;width:100%;padding:9px;margin:6px 0}
+#download-shell,#shell-export [data-file=step]{background:#205ac9;color:white;border-color:transparent;font-weight:600}
+#download-shell:hover,#shell-export [data-file=step]:hover{background:#1749a8}
 #mario-canvas{flex:1 0 auto;height:clamp(310px,47vh,580px)!important}
 #mario-detail{min-height:0}
 .design-tools{grid-area:design}
